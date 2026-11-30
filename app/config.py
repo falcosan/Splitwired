@@ -1,13 +1,11 @@
-from decouple import config
+import decouple
+
 from .patterns import Singleton
 
 
 class Config(metaclass=Singleton):
     def __init__(self):
-        self.api_key = config("KEY_API")
-        self.environment = config("ENVIRONMENT")
-        self.consumer_key = config("KEY_CONSUMER")
-        self.consumer_secret = config("SECRET_CONSUMER")
+        self.environment = decouple.config("ENVIRONMENT")
 
 
 config = Config()

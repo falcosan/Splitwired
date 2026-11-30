@@ -1,19 +1,22 @@
 import os
-from app import flask_app
-from .config import config as cf
-from .auth import Authentication
-from flask_cors import cross_origin
-from .utils import responser, set_files
-from .data import data_groups, data_expenses
-from .enums import enums_headers, enums_folders
-from flask_login import login_required, login_user, logout_user
+
 from flask import (
-    request,
-    url_for,
     redirect,
     render_template,
+    request,
     send_from_directory,
+    url_for,
 )
+from flask_cors import cross_origin
+from flask_login import login_required, login_user, logout_user
+
+from app import flask_app
+
+from .auth import Authentication
+from .config import config as cf
+from .data import WalletError, data_accounts, data_expenses
+from .enums import enums_folders, enums_headers
+from .utils import responser, set_files
 
 output_folder = enums_folders.get_folder_prop("output", "value")
 secret_download_key = enums_headers.get_header_prop("download_secret", "key")
@@ -56,11 +59,16 @@ def sw():
     return flask_app.send_static_file("sw.js")
 
 
-@flask_app.route("/groups", methods=["GET"])
+@flask_app.errorhandler(WalletError)
+def wallet_error(error):
+    return {"error": str(error)}, error.status
+
+
+@flask_app.route("/accounts", methods=["GET"])
 @cross_origin()
 @login_required
-def groups():
-    return data_groups()
+def accounts():
+    return data_accounts()
 
 
 @flask_app.route("/expenses", methods=["POST"])
@@ -71,18 +79,16 @@ def expenses():
     csv = parameter.get("csv", False)
     year = parameter.get("year", None)
     month = parameter.get("month", None)
-    group = parameter.get("group", None)
     chart = parameter.get("chart", False)
+    account = parameter.get("account", None)
     category = parameter.get("category", None)
-    personal = parameter.get("personal", False)
     return data_expenses(
         csv=csv,
         year=year,
         chart=chart,
-        group=group,
         month=month,
+        account=account,
         category=category,
-        personal=personal,
     )
 
 

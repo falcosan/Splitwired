@@ -5,6 +5,4 @@ werkzeug==3.1.6
 python-decouple==3.8
 pandas==3.0.1
 plotly==6.6.0
-yfinance==1.2.0
-splitwise==3.0.0
 gunicorn==25.1.0

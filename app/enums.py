@@ -1,20 +1,22 @@
 import os
 import tempfile
+
 from decouple import config
+
 from .patterns import Singleton
 
 
 class Users(metaclass=Singleton):
     def __init__(self):
         self.dan = {
-            "id": config("ID_DAN_USER"),
+            "token": config("WALLET_TOKEN_DAN_USER"),
             "name": "Daniele Falchetti",
             "username": config("USERNAME_DAN_USER"),
             "password": config("PASSWORD_DAN_USER"),
             "filepath": "dd",
         }
         self.ago = {
-            "id": config("ID_AGO_USER"),
+            "token": config("WALLET_TOKEN_AGO_USER", default=""),
             "name": "Agostina Dimaio",
             "username": config("USERNAME_AGO_USER"),
             "password": config("PASSWORD_AGO_USER"),
@@ -27,19 +29,6 @@ class Users(metaclass=Singleton):
             return dict_value.get(key, "Key not found")
         else:
             raise TypeError("User not found")
-
-
-class Groups(metaclass=Singleton):
-    def __init__(self):
-        self.personal = {"id": config("ID_PERSONAL_GROUP"), "name": "dd"}
-        self.first = {"id": config("ID_FIRST_GROUP"), "name": "ago_dan"}
-
-    def get_group_prop(self, group: str, key: str):
-        dict_value = getattr(self, group, None)
-        if dict_value:
-            return dict_value.get(key, "Key not found")
-        else:
-            raise TypeError("Group not found")
 
 
 class Headers(metaclass=Singleton):
@@ -77,6 +66,5 @@ class Folders(metaclass=Singleton):
 
 
 enums_users = Users()
-enums_groups = Groups()
 enums_folders = Folders()
 enums_headers = Headers()

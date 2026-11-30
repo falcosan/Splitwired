@@ -9,20 +9,18 @@
     csv: false,
     month: new Date().getMonth() + 1,
     year: new Date().getFullYear(),
-    group: null,
-    personal: true,
+    account: null,
     chart: ["pie"],
     category: null,
   };
 
-  const appData = { data: [], table: [], chart: [], groups: [] };
+  const appData = { data: [], table: [], chart: [], accounts: [] };
 
   let searchState = {
     year: params.year,
     month: params.month,
-    group: null,
+    account: null,
     category: null,
-    personal: true,
   };
 
   const chartInstances = [];
@@ -37,8 +35,8 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");
 
-  async function apiGetGroups() {
-    const r = await fetch("/groups");
+  async function apiGetAccounts() {
+    const r = await fetch("/accounts");
     return r.json();
   }
 
@@ -80,7 +78,7 @@
   function getCategories() {
     if (
       appData.data.length &&
-      String(params.group) === String(searchState.group) &&
+      String(params.account) === String(searchState.account) &&
       String(params.year) === String(searchState.year) &&
       String(params.month) === String(searchState.month)
     ) {
@@ -124,14 +122,13 @@
       ? appData.data.filter((item) => item.category.name === found.name)
       : appData.data;
 
-    const isPersonal = params.personal;
     let total = 0;
     const filterIds = filters.map((f) => f.id);
 
     return appData.table
       .filter((item) => filterIds.includes(item[props.id]))
       .map((item, i) => {
-        total += Number(filters[i][isPersonal ? "user_cost" : "cost"]);
+        total += Number(filters[i].cost);
         return {
           ...item,
           [props.number]: i + 1,
@@ -143,8 +140,6 @@
   function getSummary() {
     if (appData.data.length === 0) return null;
 
-    const isPersonal = searchState.personal;
-    const costKey = isPersonal ? "user_cost" : "cost";
     const categories = getCategories();
 
     let filteredData = appData.data;
@@ -160,7 +155,7 @@
     }
 
     const total = filteredData.reduce(
-      (acc, item) => acc + Number(item[costKey] || 0),
+      (acc, item) => acc + Number(item.cost || 0),
       0,
     );
 
@@ -205,19 +200,14 @@
   }
 
   function buildQueryString() {
-    const { year, month, group, category, personal } = params;
+    const { year, month, account, category } = params;
     const categories = getCategories();
 
-    const groupName = (() => {
-      if (personal) return "Personal";
-      if (group === "home") return "Home";
-      if (group) {
-        const found = appData.groups.find(
-          (g) => String(g.id) === String(group),
-        );
-        return found ? found.name : "";
-      }
-      return "Personal";
+    const accountName = (() => {
+      const found = appData.accounts.find(
+        (a) => String(a.id) === String(account),
+      );
+      return found ? found.name : "All accounts";
     })();
 
     const catName = (() => {
@@ -247,7 +237,7 @@
       return "";
     })();
 
-    return (groupName + catName + monthName + yearStr).trim();
+    return (accountName + catName + monthName + yearStr).trim();
   }
 
   function renderDownloads(html) {
@@ -508,13 +498,13 @@
     show(wrapper);
   }
 
-  function populateGroups(groups) {
-    const select = $("group-select");
+  function populateAccounts(accounts) {
+    const select = $("account-select");
 
-    groups.forEach((g) => {
+    accounts.forEach((a) => {
       const opt = document.createElement("option");
-      opt.value = g.id;
-      opt.textContent = g.name;
+      opt.value = a.id;
+      opt.textContent = a.name;
       opt.className = "bg-stone-700 text-stone-200";
       select.appendChild(opt);
     });
@@ -536,31 +526,17 @@
 
   function buildApiPayload() {
     return {
-      personal: params.personal || false,
       month: params.month || null,
       year: params.year || null,
       chart: params.chart || ["pie", "bar"],
       category: params.category || null,
       csv: params.csv || false,
-      group: /^(home|personal)$/.test(params.group)
-        ? null
-        : params.group || null,
+      account: params.account || null,
     };
   }
 
-  function onGroupChange() {
-    const val = $("group-select").value;
-
-    if (val === "personal") {
-      params.group = null;
-      params.personal = true;
-    } else if (val === "home") {
-      params.group = "home";
-      params.personal = false;
-    } else {
-      params.group = val;
-      params.personal = false;
-    }
+  function onAccountChange() {
+    params.account = $("account-select").value || null;
 
     updateCategorySelect();
     updateFilterDisplay();
@@ -609,9 +585,8 @@
     searchState = {
       year: params.year,
       month: params.month,
-      group: params.group,
+      account: params.account,
       category: params.category,
-      personal: params.personal,
     };
 
     appData.data = [];
@@ -643,10 +618,7 @@
           updateCategorySelect();
 
           if (params.csv) {
-            const csvPayload = { ...payload, csv: true };
-            await apiPostExpenses(csvPayload);
-            const html = await apiGetDownloads();
-            renderDownloads(html);
+            renderDownloads(await apiGetDownloads());
           }
         } else {
           renderStatus("No expenses");
@@ -657,7 +629,7 @@
           $("category-select").value = "";
         }
       } else {
-        renderStatus("Error");
+        renderStatus(result.error || "Error");
       }
     } catch (err) {
       console.error(err);
@@ -672,10 +644,9 @@
     populateYears();
 
     $("month-select").value = params.month;
-    $("group-select").value = "personal";
 
     $("expense-form").addEventListener("submit", onFormSubmit);
-    $("group-select").addEventListener("change", onGroupChange);
+    $("account-select").addEventListener("change", onAccountChange);
     $("year-select").addEventListener("change", onYearChange);
     $("month-select").addEventListener("change", onMonthChange);
     $("category-select").addEventListener("change", onCategoryChange);
@@ -688,16 +659,18 @@
     updateFilterDisplay();
 
     try {
-      const [groups, downloads] = await Promise.all([
-        apiGetGroups(),
+      const [accounts, downloads] = await Promise.all([
+        apiGetAccounts(),
         apiGetDownloads(),
       ]);
 
-      appData.groups = groups;
-      populateGroups(groups);
       renderDownloads(downloads);
+      if (!Array.isArray(accounts)) throw new Error(accounts.error);
+      appData.accounts = accounts;
+      populateAccounts(accounts);
     } catch (err) {
       console.error("Failed to load initial data:", err);
+      renderStatus(err.message || "Error");
     }
   }
 
