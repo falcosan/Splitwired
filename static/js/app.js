@@ -4,7 +4,7 @@
   const MIN_YEAR = 2020;
   const MAX_YEAR = new Date().getFullYear();
   const CURRENT_MONTH = new Date().getMonth() + 1;
-  const TODAY = Date.UTC(MAX_YEAR, CURRENT_MONTH - 1, new Date().getDate());
+  const TODAY = localDay();
   const PAGE_SIZE = 50;
   const SKELETON_ROWS = 6;
   const MAX_TOASTS = 4;
@@ -61,6 +61,12 @@
     year: "numeric",
     timeZone: "UTC",
   });
+  const dayDate = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
   const seriesColor = (series) => "var(--series-" + series + ")";
   const range = (from, to) =>
     Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -74,6 +80,7 @@
   const sumCost = (rows) =>
     rows.reduce((sum, row) => sum + Number(row.Cost), 0);
   const isoDay = (time) => new Date(time).toISOString().slice(0, 10);
+  const fullDay = (day) => dayDate.format(Date.parse(day));
   const dayTick = (day) => (day === 1 || day % 5 === 0 ? String(day) : "");
   const periodStart = ({ year, month }) => Date.UTC(year, (month || 1) - 1, 1);
   const periodDays = ({ year, month }) =>
@@ -104,6 +111,11 @@
   const haystacks = new WeakMap();
   let searchId = 0;
 
+  function localDay() {
+    const now = new Date();
+    return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+
   function readFilters() {
     const query = new URLSearchParams(location.search);
     const number = (key, fallback, min, max) => {
@@ -125,8 +137,10 @@
   function writeFilters() {
     const { year, month, account, category, compare, text } = state.filters;
     const query = new URLSearchParams();
-    if (year !== MAX_YEAR) query.set("year", year || "all");
-    if (year && month !== CURRENT_MONTH) query.set("month", month || "all");
+    if (year !== MAX_YEAR || month !== CURRENT_MONTH) {
+      query.set("year", year || "all");
+      if (year) query.set("month", month || "all");
+    }
     if (account && account !== state.accounts[0]?.id)
       query.set("account", account);
     if (category) query.set("category", category);
@@ -204,8 +218,7 @@
             row.Description,
             row.Category,
             row.Account,
-            row.Date,
-            row.day,
+            fullDay(row.day),
             row.Cost,
             String(row.Cost).replace(".", ","),
           ].join(" "),
@@ -256,20 +269,28 @@
     return fragment;
   }
 
-  function comparisons() {
+  function adjacent(step) {
     const { year, month } = state.filters;
-    if (!year) return [];
-    const shift = (step) => {
-      if (!month) return { year: year + step, month };
-      const start = new Date(Date.UTC(year, month - 1 + step, 1));
-      return { year: start.getUTCFullYear(), month: start.getUTCMonth() + 1 };
+    if (!year) return null;
+    const start = new Date(
+      Date.UTC(year, month ? month - 1 + step : 12 * step),
+    );
+    const period = {
+      year: start.getUTCFullYear(),
+      month: month && start.getUTCMonth() + 1,
     };
+    return period.year >= MIN_YEAR && periodStart(period) <= TODAY
+      ? period
+      : null;
+  }
+
+  function comparisons() {
     return [
-      { value: "previous", period: shift(-1) },
-      { value: "next", period: shift(1) },
+      { value: "previous", period: adjacent(-1) },
+      { value: "next", period: adjacent(1) },
     ].filter(
       ({ period }) =>
-        period.year >= MIN_YEAR &&
+        period &&
         periodStart(period) + (periodDays(period) - 1) * DAY_MS < TODAY,
     );
   }
@@ -323,13 +344,18 @@
 
   function renderFilters() {
     const { year, month, account, category } = state.filters;
-    $("year-select").value = year || "";
-    const monthSelect = $("month-select");
-    for (const option of monthSelect.options) {
-      option.disabled = Number(option.value) > lastMonth(year);
+    $("period-select").value = [year, month].filter(Boolean).join("-");
+    for (const [id, step] of [
+      ["prev-btn", -1],
+      ["next-btn", 1],
+    ]) {
+      const period = adjacent(step);
+      if (!period && document.activeElement === $(id)) {
+        $("period-select").focus();
+      }
+      $(id).disabled = !period;
+      $(id).title = period ? periodName(period) : "";
     }
-    monthSelect.value = month || "";
-    monthSelect.disabled = !year;
     $("account-select").value = account || "";
 
     const options = categories();
@@ -364,7 +390,7 @@
       .append(marked(row.Description || row.Category, terms));
     item
       .querySelector(".row-meta")
-      .append(marked([row.Date, row.Category, row.Account].join(" · "), terms));
+      .append(marked(row.Category + " · " + row.Account, terms));
     const badge = item.querySelector(".badge");
     badge.hidden = row.Currency === "EUR";
     badge.textContent = row.Currency.replace(" > ", " → ");
@@ -376,11 +402,47 @@
     return plural(rows.length, "expense") + " · " + fmtMoney(sumCost(rows));
   }
 
+  function dayLabel(day) {
+    const time = Date.parse(day);
+    if (time === TODAY) return "Today,";
+    if (time === TODAY - DAY_MS) return "Yesterday,";
+    return weekdayShort.format(time);
+  }
+
+  function dayGroup(name, total, items) {
+    const group = $("day-group").content.firstElementChild.cloneNode(true);
+    const [label, sum] = group.querySelector(".day-head").children;
+    label.append(...name);
+    sum.append(total);
+    group.querySelector("ul").append(...items);
+    return group;
+  }
+
   function latest(rows, shown, terms) {
-    return rows
-      .slice(-shown)
-      .reverse()
-      .map((row) => expenseRow(row, terms));
+    const byDay = Map.groupBy(rows, (row) => row.day);
+    const days = Map.groupBy(rows.slice(-shown).reverse(), (row) => row.day);
+    return [...days].map(([day, items]) =>
+      dayGroup(
+        [dayLabel(day) + " ", marked(fullDay(day), terms)],
+        fmtMoney(sumCost(byDay.get(day))),
+        items.map((row) => expenseRow(row, terms)),
+      ),
+    );
+  }
+
+  function skeletonGroup() {
+    const name = document.createElement("span");
+    name.className = "skeleton-text pulse";
+    name.textContent = "Mon 1 December 2026";
+    const group = dayGroup(
+      [name],
+      "",
+      Array.from({ length: SKELETON_ROWS }, () =>
+        $("skeleton-row").content.cloneNode(true),
+      ),
+    );
+    group.setAttribute("aria-hidden", "true");
+    return group;
   }
 
   function renderList(rows, showData, terms) {
@@ -388,11 +450,7 @@
     const skeleton = !state.loaded && state.status === "pending";
     const searching = terms.length > 0;
     list.replaceChildren(
-      ...(skeleton
-        ? Array.from({ length: SKELETON_ROWS }, () =>
-            $("skeleton-row").content.cloneNode(true),
-          )
-        : latest(rows, state.shown, terms)),
+      ...(skeleton ? [skeletonGroup()] : latest(rows, state.shown, terms)),
     );
     list.hidden = !skeleton && !rows.length;
     $("list-title").textContent = searching
@@ -1125,27 +1183,45 @@
     Object.assign(state.filters, update);
     writeFilters();
     if (state.accounts.length) search();
+    else render();
   }
 
-  function populateYears() {
-    const select = $("year-select");
-    for (let y = MIN_YEAR; y <= MAX_YEAR; y++) select.append(new Option(y, y));
+  function populatePeriods() {
+    $("period-select").append(
+      new Option("All time", ""),
+      ...range(MIN_YEAR, MAX_YEAR)
+        .reverse()
+        .map((year) => {
+          const group = document.createElement("optgroup");
+          group.label = String(year);
+          group.append(
+            new Option(periodName({ year }), year),
+            ...range(1, lastMonth(year))
+              .reverse()
+              .map(
+                (month) =>
+                  new Option(periodName({ year, month }), year + "-" + month),
+              ),
+          );
+          return group;
+        }),
+    );
   }
 
   async function init() {
-    populateYears();
+    populatePeriods();
 
-    $("year-select").addEventListener("change", (e) => {
-      const year = parseInt(e.target.value, 10) || null;
-      const { month } = state.filters;
-      changeFilter({
-        year,
-        month: year && month ? Math.min(month, lastMonth(year)) : null,
-      });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && navigator.onLine && localDay() !== TODAY) {
+        location.reload();
+      }
     });
-    $("month-select").addEventListener("change", (e) => {
-      changeFilter({ month: parseInt(e.target.value, 10) || null });
+    $("period-select").addEventListener("change", (e) => {
+      const [year, month] = e.target.value.split("-").map(Number);
+      changeFilter({ year: year || null, month: month || null });
     });
+    $("prev-btn").addEventListener("click", () => changeFilter(adjacent(-1)));
+    $("next-btn").addEventListener("click", () => changeFilter(adjacent(1)));
     $("account-select").addEventListener("change", (e) => {
       changeFilter({ account: e.target.value });
     });

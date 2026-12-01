@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f0f0f0" />
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1d1e20" />
@@ -57,33 +57,32 @@
       <div class="filters">
         <label class="search">
           <span class="sr-only">Search expenses</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
           <input id="search-input" class="control" type="search" placeholder="Search expenses" autocomplete="off"
             spellcheck="false" enterkeyhint="search" />
         </label>
-        <label>
-          <span class="sr-only">Month</span>
-          <select id="month-select" class="control">
-            <option value="">All months</option>
-            <option value="1">January</option>
-            <option value="2">February</option>
-            <option value="3">March</option>
-            <option value="4">April</option>
-            <option value="5">May</option>
-            <option value="6">June</option>
-            <option value="7">July</option>
-            <option value="8">August</option>
-            <option value="9">September</option>
-            <option value="10">October</option>
-            <option value="11">November</option>
-            <option value="12">December</option>
-          </select>
-        </label>
-        <label>
-          <span class="sr-only">Year</span>
-          <select id="year-select" class="control">
-            <option value="">All time</option>
-          </select>
-        </label>
+        <div class="period">
+          <button type="button" id="prev-btn" class="button outline icon" aria-label="Previous period">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round" aria-hidden="true">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </button>
+          <label>
+            <span class="sr-only">Period</span>
+            <select id="period-select" class="control"></select>
+          </label>
+          <button type="button" id="next-btn" class="button outline icon" aria-label="Next period">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round" aria-hidden="true">
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </button>
+        </div>
         <label>
           <span class="sr-only">Account</span>
           <select id="account-select" class="control"></select>
@@ -94,7 +93,7 @@
             <option value="">All categories</option>
           </select>
         </label>
-        <label>
+        <label class="compare">
           <span class="sr-only">Compare with</span>
           <select id="compare-select" class="control" disabled>
             <option value="none">No comparison</option>
@@ -179,7 +178,7 @@
 
         <section>
           <h2><span id="list-title">Transactions</span> <span id="list-caption" class="muted"></span></h2>
-          <ul id="expense-list" class="rows" aria-label="Transactions, newest first" hidden></ul>
+          <div id="expense-list" class="days" hidden></div>
 
           <div id="status-empty" class="empty" hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -205,7 +204,7 @@
             <span></span>
             <button type="button">Retry</button>
           </p>
-          <ul id="other-list" class="rows" aria-label="Matches outside your filters, newest first" hidden></ul>
+          <div id="other-list" class="days" hidden></div>
           <div id="other-more" class="more" hidden>
             <button type="button" class="button outline">Load more</button>
           </div>
@@ -237,12 +236,19 @@
     </li>
   </template>
 
+  <template id="day-group">
+    <section>
+      <h3 class="day-head"><span></span><span></span></h3>
+      <ul class="rows"></ul>
+    </section>
+  </template>
+
   <template id="skeleton-row">
     <li>
       <div class="row pulse" aria-hidden="true">
         <div>
           <p class="row-title"><span class="skeleton-text">An expense description</span></p>
-          <p class="row-meta"><span class="skeleton-text">01 January 2026 · Category · Account</span></p>
+          <p class="row-meta"><span class="skeleton-text">Category · Account</span></p>
         </div>
         <div>
           <span class="badge skeleton"></span>
