@@ -1,6 +1,5 @@
 const API_URL = "https://rest.budgetbakers.com/wallet/v1/api";
 const LOOKBACK_DAYS = 60;
-const BANK_LABEL = "Revolut";
 const PENDING_ALERT_HOURS = 120;
 const MAX_RETRY_WAIT_SECONDS = 30;
 const DONE_PREFIX = "done:";
@@ -60,13 +59,11 @@ function run_(dryRun) {
       recordDate: `gte.${since.toISOString()}`,
       sortBy: "+recordDate",
     });
-  const labelIds = dryRun ? [] : [bankLabelId_(wallet)];
   const plan = plan_({
     pairs,
     bankRecords: records("bank"),
     state,
     ownAccounts,
-    labelIds,
     now,
     existing: existingRecords_(records("manual")),
   });
@@ -114,15 +111,7 @@ function pairAccounts_(accounts, config) {
   });
 }
 
-function plan_({
-  pairs,
-  bankRecords,
-  state,
-  ownAccounts,
-  labelIds,
-  now,
-  existing,
-}) {
+function plan_({ pairs, bankRecords, state, ownAccounts, now, existing }) {
   const byBank = Object.fromEntries(pairs.map((pair) => [pair.bank.id, pair]));
   const keyOf = (record) =>
     sameDayKey_(
@@ -173,7 +162,6 @@ function plan_({
       accountId: pair.manual.id,
       amount: { value },
       recordDate: record.recordDate,
-      labelIds,
       ...(record.note ? { note: record.note } : {}),
       ...(record.counterParty ? { counterParty: record.counterParty } : {}),
       ...(record.category ? { categoryId: record.category.id } : {}),
@@ -304,15 +292,6 @@ function notify_(report) {
     lines.join("\n"),
   );
   props.setProperty(LAST_MAIL, today);
-}
-
-function bankLabelId_(wallet) {
-  const label = wallet
-    .list("labels", {})
-    .find((item) => item.name === BANK_LABEL);
-  return label
-    ? label.id
-    : wallet.call("post", "labels", null, { name: BANK_LABEL }).label.id;
 }
 
 function walletClient_(token) {
