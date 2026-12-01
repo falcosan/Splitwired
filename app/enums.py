@@ -9,7 +9,7 @@ from .patterns import Singleton
 class Users(metaclass=Singleton):
     def __init__(self):
         self.dan = {
-            "token": config("WALLET_TOKEN_DAN_USER"),
+            "token": config("WALLET_TOKEN"),
             "name": "Daniele Falchetti",
             "username": config("USERNAME_DAN_USER"),
             "password": config("PASSWORD_DAN_USER"),

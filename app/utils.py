@@ -77,7 +77,11 @@ def set_files(files: list):
 
 def get_accounts(accounts: list):
     return sorted(
-        ({"id": account["id"], "name": account["name"]} for account in accounts),
+        (
+            {"id": account["id"], "name": account["name"]}
+            for account in accounts
+            if not account["isBankSync"]
+        ),
         key=lambda account: (
             account["name"] != DEFAULT_ACCOUNT,
             account["name"].lower(),

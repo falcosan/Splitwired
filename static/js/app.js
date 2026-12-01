@@ -16,19 +16,35 @@
 
   const $ = (id) => document.getElementById(id);
   const plural = (count, word) => count + " " + word + (count === 1 ? "" : "s");
-  const fmtMoney = new Intl.NumberFormat("en", { style: "currency", currency: "EUR" }).format;
+  const fmtMoney = new Intl.NumberFormat("en", {
+    style: "currency",
+    currency: "EUR",
+  }).format;
   const fmtCompact = new Intl.NumberFormat("en", {
     style: "currency",
     currency: "EUR",
     notation: "compact",
     maximumFractionDigits: 1,
   }).format;
-  const fmtShare = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 }).format;
-  const monthShort = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
-  const weekdayShort = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" });
-  const weekdayLong = new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" });
+  const fmtShare = new Intl.NumberFormat("en", {
+    style: "percent",
+    maximumFractionDigits: 1,
+  }).format;
+  const monthShort = new Intl.DateTimeFormat("en", {
+    month: "short",
+    timeZone: "UTC",
+  });
+  const weekdayShort = new Intl.DateTimeFormat("en", {
+    weekday: "short",
+    timeZone: "UTC",
+  });
+  const weekdayLong = new Intl.DateTimeFormat("en", {
+    weekday: "long",
+    timeZone: "UTC",
+  });
   const seriesColor = (series) => "var(--series-" + series + ")";
-  const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const range = (from, to) =>
+    Array.from({ length: to - from + 1 }, (_, i) => from + i);
   const lastMonth = (year) => (year === MAX_YEAR ? CURRENT_MONTH : 12);
 
   const state = {
@@ -68,7 +84,8 @@
     const query = new URLSearchParams();
     if (year !== MAX_YEAR) query.set("year", year || "all");
     if (year && month !== CURRENT_MONTH) query.set("month", month || "all");
-    if (account && account !== state.accounts[0]?.id) query.set("account", account);
+    if (account && account !== state.accounts[0]?.id)
+      query.set("account", account);
     if (category) query.set("category", category);
     const search = query.toString();
     history.replaceState(null, "", search ? "?" + search : location.pathname);
@@ -164,8 +181,13 @@
 
   function expenseRow(row) {
     const item = $("expense-row").content.cloneNode(true);
-    item.querySelector(".row-title").textContent = row.Description || row.Category;
-    item.querySelector(".row-meta").textContent = [row.Date, row.Category, row.Account].join(" · ");
+    item.querySelector(".row-title").textContent =
+      row.Description || row.Category;
+    item.querySelector(".row-meta").textContent = [
+      row.Date,
+      row.Category,
+      row.Account,
+    ].join(" · ");
     const badge = item.querySelector(".badge");
     badge.hidden = row.Currency === "EUR";
     badge.textContent = row.Currency.replace(" > ", " → ");
@@ -178,7 +200,9 @@
     const skeleton = !state.loaded && state.status === "pending";
     list.replaceChildren(
       ...(skeleton
-        ? Array.from({ length: SKELETON_ROWS }, () => $("skeleton-row").content.cloneNode(true))
+        ? Array.from({ length: SKELETON_ROWS }, () =>
+            $("skeleton-row").content.cloneNode(true),
+          )
         : rows.slice(-state.shown).reverse().map(expenseRow)),
     );
     list.hidden = !skeleton && !rows.length;
@@ -189,7 +213,11 @@
   function categoryTotals(rows) {
     const totals = new Map();
     for (const row of rows) {
-      const entry = totals.get(row.categoryId) || { name: row.Category, total: 0, count: 0 };
+      const entry = totals.get(row.categoryId) || {
+        name: row.Category,
+        total: 0,
+        count: 0,
+      };
       entry.total += Number(row.Cost);
       entry.count += 1;
       totals.set(row.categoryId, entry);
@@ -198,7 +226,9 @@
   }
 
   function bucketize(rows, keys, keyOf, describe) {
-    const buckets = new Map(keys.map((key) => [key, { ...describe(key), total: 0, count: 0 }]));
+    const buckets = new Map(
+      keys.map((key) => [key, { ...describe(key), total: 0, count: 0 }]),
+    );
     for (const row of rows) {
       const bucket = buckets.get(keyOf(row));
       if (!bucket) continue;
@@ -235,7 +265,10 @@
     }
     return bucketize(
       rows,
-      range(Number(rows[0].day.slice(0, 4)), Number(rows.at(-1).day.slice(0, 4))),
+      range(
+        Number(rows[0].day.slice(0, 4)),
+        Number(rows.at(-1).day.slice(0, 4)),
+      ),
       (row) => Number(row.day.slice(0, 4)),
       (y) => ({ tick: String(y), title: String(y) }),
     );
@@ -248,7 +281,10 @@
       (row) => (new Date(row.day).getUTCDay() + 6) % 7,
       (index) => {
         const monday = Date.UTC(2024, 0, 1 + index);
-        return { tick: weekdayShort.format(monday), title: weekdayLong.format(monday) + "s" };
+        return {
+          tick: weekdayShort.format(monday),
+          title: weekdayLong.format(monday) + "s",
+        };
       },
     );
   }
@@ -291,7 +327,8 @@
           tooltip.hidden = false;
           const half = tooltip.offsetWidth / 2;
           const center = item.offsetLeft + item.offsetWidth / 2;
-          tooltip.style.left = Math.min(Math.max(center, half), plot.clientWidth - half) + "px";
+          tooltip.style.left =
+            Math.min(Math.max(center, half), plot.clientWidth - half) + "px";
           tooltip.style.bottom = "calc(" + height + "% + 0.5rem)";
         };
         item.addEventListener("pointerenter", show);
@@ -314,9 +351,14 @@
   function barRow(category, value, max, text, onHover) {
     const item = $("bar-row").content.firstElementChild.cloneNode(true);
     item.title =
-      category.name + ": " + fmtMoney(category.total) + " · " + plural(category.count, "expense");
+      category.name +
+      ": " +
+      fmtMoney(category.total) +
+      " · " +
+      plural(category.count, "expense");
     item.querySelector(".bar-name > :last-child").textContent = category.name;
-    item.querySelector(".bar").style.width = ((value / max) * 100).toFixed(2) + "%";
+    item.querySelector(".bar").style.width =
+      ((value / max) * 100).toFixed(2) + "%";
     item.querySelector(".bar-value").textContent = text;
     item.addEventListener("pointerenter", () => onHover(category));
     item.addEventListener("pointerleave", () => onHover(null));
@@ -335,7 +377,9 @@
         series: 0,
       });
     }
-    const sliceOf = new Map(categories.map((cat, i) => [cat, Math.min(i, TOP_SLICES)]));
+    const sliceOf = new Map(
+      categories.map((cat, i) => [cat, Math.min(i, TOP_SLICES)]),
+    );
 
     let offset = 0;
     const circles = slices.map((slice, i) => {
@@ -345,7 +389,10 @@
       circle.setAttribute("cy", "50");
       circle.setAttribute("r", "40");
       circle.setAttribute("pathLength", "100");
-      circle.setAttribute("stroke-dasharray", Math.max(length - SLICE_GAP, 0) + " 100");
+      circle.setAttribute(
+        "stroke-dasharray",
+        Math.max(length - SLICE_GAP, 0) + " 100",
+      );
       circle.setAttribute("stroke-dashoffset", String(-offset));
       circle.style.stroke = seriesColor(slice.series);
       circle.addEventListener("pointerenter", () => highlight(i));
@@ -356,7 +403,9 @@
 
     function highlight(index) {
       const slice = slices[index];
-      circles.forEach((circle, i) => circle.classList.toggle("dim", Boolean(slice) && i !== index));
+      circles.forEach((circle, i) =>
+        circle.classList.toggle("dim", Boolean(slice) && i !== index),
+      );
       $("donut-value").textContent = fmtMoney(slice ? slice.total : total);
       $("donut-label").textContent = slice ? slice.name : "Total";
       $("donut-share").textContent = slice ? fmtShare(slice.total / total) : "";
@@ -377,14 +426,18 @@
         );
         const swatch = item.querySelector(".swatch");
         swatch.hidden = false;
-        swatch.style.backgroundColor = seriesColor(slices[sliceOf.get(cat)].series);
+        swatch.style.backgroundColor = seriesColor(
+          slices[sliceOf.get(cat)].series,
+        );
         return item;
       }),
     );
 
     const byCount = categories.toSorted((a, b) => b.count - a.count);
     $("count-bars").replaceChildren(
-      ...byCount.map((cat) => barRow(cat, cat.count, byCount[0].count, String(cat.count), hover)),
+      ...byCount.map((cat) =>
+        barRow(cat, cat.count, byCount[0].count, String(cat.count), hover),
+      ),
     );
   }
 
@@ -406,7 +459,11 @@
     $("count-card").hidden = !split;
     if (split) renderCategories(categories, total);
     renderColumns($("trend-chart"), trendBuckets(rows), "Spending over time");
-    renderColumns($("weekday-chart"), weekdayBuckets(rows), "Spending by weekday");
+    renderColumns(
+      $("weekday-chart"),
+      weekdayBuckets(rows),
+      "Spending by weekday",
+    );
   }
 
   function renderStatus() {
@@ -416,7 +473,8 @@
 
   function renderExport(rows) {
     const button = $("export-btn");
-    button.disabled = state.exporting || state.status !== "ready" || !rows.length;
+    button.disabled =
+      state.exporting || state.status !== "ready" || !rows.length;
     button.setAttribute("aria-busy", String(state.exporting));
     $("export-icon").hidden = state.exporting;
     $("export-spinner").hidden = !state.exporting;
@@ -506,7 +564,12 @@
     try {
       const body = await postExpenses(payload(false), searchController.signal);
       if (id !== searchId) return;
-      const result = { table: body.table, days: body.days, period: { year, month }, at: Date.now() };
+      const result = {
+        table: body.table,
+        days: body.days,
+        period: { year, month },
+        at: Date.now(),
+      };
       cache.set(key, result);
       applyResult(result);
     } catch (err) {
@@ -538,7 +601,7 @@
     render();
     try {
       const accounts = await getAccounts();
-      if (!accounts.length) throw new Error("No accounts in Wallet");
+      if (!accounts.length) throw new Error("No manual accounts in Wallet");
       state.accounts = accounts;
     } catch (err) {
       state.status = "error";
@@ -573,7 +636,10 @@
     $("year-select").addEventListener("change", (e) => {
       const year = parseInt(e.target.value, 10) || null;
       const { month } = state.filters;
-      changeFilter({ year, month: year && month ? Math.min(month, lastMonth(year)) : null });
+      changeFilter({
+        year,
+        month: year && month ? Math.min(month, lastMonth(year)) : null,
+      });
     });
     $("month-select").addEventListener("change", (e) => {
       changeFilter({ month: parseInt(e.target.value, 10) || null });
@@ -591,10 +657,12 @@
       state.accounts.length ? search() : loadAccounts(),
     );
     $("export-btn").addEventListener("click", exportCsv);
-    $("load-more").querySelector("button").addEventListener("click", () => {
-      state.shown += PAGE_SIZE;
-      render();
-    });
+    $("load-more")
+      .querySelector("button")
+      .addEventListener("click", () => {
+        state.shown += PAGE_SIZE;
+        render();
+      });
 
     loadAccounts();
 
