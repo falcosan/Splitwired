@@ -31,21 +31,6 @@ class Users(metaclass=Singleton):
             raise TypeError("User not found")
 
 
-class Headers(metaclass=Singleton):
-    def __init__(self):
-        self.download_secret = {
-            "key": "secret",
-            "value": config("SECRET_HEADER_DOWNLOAD"),
-        }
-
-    def get_header_prop(self, group: str, key: str):
-        dict_value = getattr(self, group, None)
-        if dict_value:
-            return dict_value.get(key, "Key not found")
-        else:
-            raise TypeError("Header not found")
-
-
 class Folders(metaclass=Singleton):
     def __init__(self):
         default_output = os.path.join(os.getcwd(), "output")
@@ -67,4 +52,3 @@ class Folders(metaclass=Singleton):
 
 enums_users = Users()
 enums_folders = Folders()
-enums_headers = Headers()

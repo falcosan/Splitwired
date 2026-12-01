@@ -7,7 +7,13 @@ from urllib.request import Request, urlopen
 
 from flask_login import current_user
 
-from .utils import generate_expense, get_accounts, get_category, set_dates
+from .utils import (
+    average_days,
+    generate_expense,
+    get_accounts,
+    get_category,
+    set_dates,
+)
 
 API_URL = "https://rest.budgetbakers.com/wallet/v1/api"
 PAGE_SIZE = 200
@@ -38,6 +44,8 @@ def wallet_get(path: str, params: dict):
         try:
             with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
                 return json.load(response)
+        except ValueError as error:
+            raise WalletError("Wallet API: invalid response", 502) from error
         except HTTPError as error:
             retry_after = error.headers.get("Retry-After") or ""
             if (
@@ -64,6 +72,8 @@ def wallet_list(path: str, params: dict):
     items, offset = [], 0
     while offset is not None:
         page = wallet_get(path, {**params, "limit": PAGE_SIZE, "offset": offset})
+        if not isinstance(page, dict) or not isinstance(page.get(path), list):
+            raise WalletError("Wallet API: invalid response", 502)
         items.extend(page[path])
         offset = page.get("nextOffset")
     return items
@@ -87,19 +97,20 @@ def data_expenses(
     month: int | str | None = None,
     account: str | None = None,
     category: str | None = None,
-    chart: str | list = False,
 ):
     try:
         year = int(year) if year else None
         month = int(month) if month else None
         dated_after, dated_before, dated_name = set_dates(month, year)
-    except ValueError as error:
+    except (TypeError, ValueError) as error:
         return {"error": str(error)}, 400
+    if not account or not isinstance(account, str):
+        return {"error": "Select an account"}, 400
     params = {
         "recordType": "expense",
-        "isTransfer": "false",
         "convertTo": "EUR",
         "sortBy": "+recordDate",
+        "accountId": account,
         "recordDate": [
             f"gte.{wallet_date(dated_after)}",
             f"lt.{wallet_date(dated_before + timedelta(seconds=1))}",
@@ -107,28 +118,28 @@ def data_expenses(
         if dated_after
         else ALL_TIME,
     }
-    if account:
-        params["accountId"] = account
-    if category:
-        params["categoryId"] = category
     records = [
         record
         for record in wallet_list("records", params)
         if record["recordState"] != "void"
     ]
+    days = average_days(dated_after, dated_before, records) if records else None
+    if category:
+        records = [
+            record for record in records if get_category(record)["id"] == category
+        ]
     for record in records:
         if "value" not in record["convertedAmount"]:
             error = record["convertedAmount"].get("error", "no EUR rate")
             raise WalletError(f"Wallet API: {error}", 502)
     filename = current_user.filepath
-    if account and records:
+    if records:
         filename = f"{filename}_{slug(records[0]['accountName'])}"
     if category and records:
         filename = f"{filename}_{slug(get_category(records[0])['name'])}"
     return generate_expense(
         csv=csv,
-        date=(month, year),
-        chart=chart,
+        days=days,
         records=records,
         filename=f"{filename}{dated_name}",
     )

@@ -1,6 +1,8 @@
 import os
 
 from flask import (
+    flash,
+    get_flashed_messages,
     redirect,
     render_template,
     request,
@@ -13,23 +15,21 @@ from flask_login import login_required, login_user, logout_user
 from app import flask_app
 
 from .auth import Authentication
-from .config import config as cf
 from .data import WalletError, data_accounts, data_expenses
-from .enums import enums_folders, enums_headers
-from .utils import responser, set_files
+from .enums import enums_folders
+from .utils import set_files
 
 output_folder = enums_folders.get_folder_prop("output", "value")
-secret_download_key = enums_headers.get_header_prop("download_secret", "key")
-secret_download_value = enums_headers.get_header_prop("download_secret", "value")
 
 
 @flask_app.route("/")
 @cross_origin()
 def index():
+    flashed = dict(get_flashed_messages(with_categories=True))
     return render_template(
         "index.jinja",
-        environment=cf.environment,
-        download_secret=secret_download_value,
+        login_error=flashed.get("error"),
+        username=flashed.get("username"),
     )
 
 
@@ -39,8 +39,10 @@ def login():
     username = request.form.get("username")
     password = request.form.get("password")
     if Authentication.check(username, password):
-        user = Authentication(username)
-        login_user(user)
+        login_user(Authentication(username))
+    else:
+        flash("Invalid credentials", "error")
+        flash(username or "", "username")
     return redirect(url_for("index"))
 
 
@@ -76,16 +78,16 @@ def accounts():
 @login_required
 def expenses():
     parameter = request.get_json()
-    csv = parameter.get("csv", False)
+    if not isinstance(parameter, dict):
+        return {"error": "Request body must be a JSON object"}, 400
+    csv = parameter.get("csv") is True
     year = parameter.get("year", None)
     month = parameter.get("month", None)
-    chart = parameter.get("chart", False)
     account = parameter.get("account", None)
     category = parameter.get("category", None)
     return data_expenses(
         csv=csv,
         year=year,
-        chart=chart,
         month=month,
         account=account,
         category=category,
@@ -102,13 +104,7 @@ def download():
         files = set_files(csv_files)
     else:
         files = []
-    response = render_template("templates/download.jinja", files=files)
-    return responser(
-        request=request,
-        response=response,
-        header=secret_download_key,
-        secret=secret_download_value,
-    )
+    return render_template("templates/download.jinja", files=files)
 
 
 @flask_app.route("/download/<filename>")
