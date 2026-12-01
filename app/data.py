@@ -59,7 +59,7 @@ def wallet_get(path: str, params: dict):
             body = error.read().decode(errors="replace")
             try:
                 message = json.loads(body)["error"]
-            except (ValueError, KeyError, TypeError):
+            except ValueError, KeyError, TypeError:
                 message = body or error.reason
             if retry_after:
                 message = f"{message} (retry in {retry_after} s)"
