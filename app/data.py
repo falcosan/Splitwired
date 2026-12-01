@@ -1,5 +1,6 @@
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -17,6 +18,7 @@ from .utils import (
 
 API_URL = "https://rest.budgetbakers.com/wallet/v1/api"
 PAGE_SIZE = 200
+PAGE_WORKERS = 8
 TIMEOUT_SECONDS = 30
 RATE_LIMIT_RETRIES = 3
 RATE_LIMIT_MAX_WAIT_SECONDS = 5
@@ -30,14 +32,12 @@ class WalletError(Exception):
         self.status = status
 
 
-def wallet_get(path: str, params: dict):
-    if not current_user.token:
-        raise WalletError("Wallet API: no token configured for this user", 401)
+def wallet_get(path: str, params: dict, token: str):
     request = Request(
         f"{API_URL}/{path}?{urlencode(params, doseq=True)}",
         headers={
             "Accept": "application/json",
-            "Authorization": f"Bearer {current_user.token}",
+            "Authorization": f"Bearer {token}",
         },
     )
     for attempt in range(RATE_LIMIT_RETRIES + 1):
@@ -69,14 +69,31 @@ def wallet_get(path: str, params: dict):
 
 
 def wallet_list(path: str, params: dict):
-    items, offset = [], 0
-    while offset is not None:
-        page = wallet_get(path, {**params, "limit": PAGE_SIZE, "offset": offset})
-        if not isinstance(page, dict) or not isinstance(page.get(path), list):
+    token = current_user.token
+    if not token:
+        raise WalletError("Wallet API: no token configured for this user", 401)
+
+    def fetch(offset: int):
+        page = wallet_get(
+            path,
+            {**params, "limit": PAGE_SIZE, "offset": offset, "withTotal": "true"},
+            token,
+        )
+        if (
+            not isinstance(page, dict)
+            or not isinstance(page.get(path), list)
+            or not isinstance(page.get("total"), int)
+        ):
             raise WalletError("Wallet API: invalid response", 502)
-        items.extend(page[path])
-        offset = page.get("nextOffset")
-    return items
+        return page
+
+    first = fetch(0)
+    pool = ThreadPoolExecutor(PAGE_WORKERS)
+    try:
+        rest = list(pool.map(fetch, range(PAGE_SIZE, first["total"], PAGE_SIZE)))
+    finally:
+        pool.shutdown(cancel_futures=True)
+    return [item for page in (first, *rest) for item in page[path]]
 
 
 def slug(name: str):

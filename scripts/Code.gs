@@ -4,10 +4,10 @@ const BANK_LABEL = "Revolut";
 const PENDING_ALERT_HOURS = 120;
 const MAX_RETRY_WAIT_SECONDS = 30;
 const DONE_PREFIX = "done:";
+const CUTOVER_PREFIX = "CUTOVER_";
+const OWN_ACCOUNTS = "OWN_ACCOUNTS";
 const LAST_MAIL = "mail:last";
 const DAY_MS = 864e5;
-const CUTOVER = { "Manual account name": "2026-01-01T00:00:00Z" };
-const OWN_ACCOUNTS = ["IBAN of another account of yours"];
 
 function setup() {
   if (!PropertiesService.getScriptProperties().getProperty("WALLET_TOKEN")) {
@@ -45,23 +45,27 @@ function preview() {
 }
 
 function run_(dryRun) {
-  const props = PropertiesService.getScriptProperties();
-  const wallet = walletClient_(props.getProperty("WALLET_TOKEN"));
+  const config = PropertiesService.getScriptProperties().getProperties();
+  const props = PropertiesService.getUserProperties();
+  const state = props.getProperties();
+  const wallet = walletClient_(config.WALLET_TOKEN);
   const now = new Date();
   const since = new Date(now.getTime() - LOOKBACK_DAYS * DAY_MS);
-  const pairs = pairAccounts_(wallet.list("accounts", {}));
+  const ownAccounts = ownAccounts_(config);
+  const pairs = pairAccounts_(wallet.list("accounts", {}), config);
   const records = (side) =>
     wallet.list("records", {
       accountId: pairs.map((pair) => pair[side].id).join(","),
+      recordType: "expense",
       recordDate: `gte.${since.toISOString()}`,
       sortBy: "+recordDate",
     });
-  const state = props.getProperties();
   const labelIds = dryRun ? [] : [bankLabelId_(wallet)];
   const plan = plan_({
     pairs,
     bankRecords: records("bank"),
     state,
+    ownAccounts,
     labelIds,
     now,
     existing: existingRecords_(records("manual")),
@@ -75,7 +79,15 @@ function run_(dryRun) {
   return report_(plan, now, dryRun, failed);
 }
 
-function pairAccounts_(accounts) {
+function ownAccounts_(config) {
+  if (config[OWN_ACCOUNTS] === undefined)
+    throw new Error(
+      `Add the ${OWN_ACCOUNTS} script property: your other IBANs, comma-separated`,
+    );
+  return config[OWN_ACCOUNTS].replace(/\s/g, "").split(",").filter(Boolean);
+}
+
+function pairAccounts_(accounts, config) {
   const pairs = accounts
     .filter((account) => !account.isBankSync && !account.archived)
     .map((manual) => ({
@@ -91,14 +103,26 @@ function pairAccounts_(accounts) {
     .filter((pair) => pair.bank);
   if (!pairs.length)
     throw new Error("No manual account with a bank-synced twin");
-  pairs.forEach(({ manual }) => {
-    if (!CUTOVER[manual.name])
-      throw new Error(`Add a CUTOVER date for "${manual.name}"`);
+  return pairs.map((pair) => {
+    const key = CUTOVER_PREFIX + pair.manual.name;
+    const cutover = Date.parse(config[key]);
+    if (Number.isNaN(cutover))
+      throw new Error(
+        `Add the ${key} script property: a date like 2026-11-30T13:51:46Z`,
+      );
+    return { ...pair, cutover };
   });
-  return pairs;
 }
 
-function plan_({ pairs, bankRecords, state, labelIds, now, existing }) {
+function plan_({
+  pairs,
+  bankRecords,
+  state,
+  ownAccounts,
+  labelIds,
+  now,
+  existing,
+}) {
   const byBank = Object.fromEntries(pairs.map((pair) => [pair.bank.id, pair]));
   const keyOf = (record) =>
     sameDayKey_(
@@ -118,9 +142,9 @@ function plan_({ pairs, bankRecords, state, labelIds, now, existing }) {
     const pair = byBank[record.accountId];
     if (
       record.recordState === "void" ||
-      Date.parse(record.recordDate) <= Date.parse(CUTOVER[pair.manual.name]) ||
+      Date.parse(record.recordDate) <= pair.cutover ||
       state[DONE_PREFIX + record.id] ||
-      isExcluded_(record)
+      isExcluded_(record, ownAccounts)
     )
       continue;
     const value = record.amount.value;
@@ -166,10 +190,10 @@ function plan_({ pairs, bankRecords, state, labelIds, now, existing }) {
   return { units, waiting, adopted };
 }
 
-function isExcluded_(record) {
+function isExcluded_(record, ownAccounts) {
   return (
     Boolean(record.transfer) ||
-    OWN_ACCOUNTS.some((iban) => (record.counterParty || "").includes(iban))
+    ownAccounts.some((iban) => (record.counterParty || "").includes(iban))
   );
 }
 
@@ -247,7 +271,7 @@ function notify_(report) {
     (item) => item.hours >= PENDING_ALERT_HOURS,
   );
   if (!late.length && !report.failed.length) return;
-  const props = PropertiesService.getScriptProperties();
+  const props = PropertiesService.getUserProperties();
   const today = day_(report.at);
   if (props.getProperty(LAST_MAIL) === today) return;
   const lines = [];

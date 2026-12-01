@@ -1,327 +1,392 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f0f0f0" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1d1e20" />
-    <meta name="robots" content="noindex, nofollow" />
-    <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='assets/style/style.css') }}" />
-    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='assets/icons/favicon.ico') }}" />
-    <title>AP | Splitwired</title>
-  </head>
-  <body>
-    {% if current_user.is_authenticated %}
-    <header>
-      <div>
-        <nav aria-label="Main">
-          <a href="{{ url_for('index') }}" aria-current="page">Expenses</a>
-        </nav>
-        <form action="{{ url_for('logout') }}" method="post">
-          <button type="submit" class="button ghost sm">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m16 17 5-5-5-5" />
-              <path d="M21 12H9" />
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-            </svg>
-            Sign out
-          </button>
-        </form>
-      </div>
-    </header>
-    <main>
-      <div class="page">
-        <header class="page-header">
-          <div>
-            <h1>Expenses</h1>
-            <p id="expense-count" class="muted" aria-live="polite"></p>
-          </div>
-          <button type="button" id="export-btn" class="button solid">
-            <svg id="export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 15V3" />
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <path d="m7 10 5 5 5-5" />
-            </svg>
-            <svg id="export-spinner" class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-              <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-            </svg>
-            Export CSV
-          </button>
-        </header>
 
-        <div class="filters">
-          <label>
-            <span class="sr-only">Month</span>
-            <select id="month-select" class="control">
-              <option value="">All months</option>
-              <option value="1">January</option>
-              <option value="2">February</option>
-              <option value="3">March</option>
-              <option value="4">April</option>
-              <option value="5">May</option>
-              <option value="6">June</option>
-              <option value="7">July</option>
-              <option value="8">August</option>
-              <option value="9">September</option>
-              <option value="10">October</option>
-              <option value="11">November</option>
-              <option value="12">December</option>
-            </select>
-          </label>
-          <label>
-            <span class="sr-only">Year</span>
-            <select id="year-select" class="control">
-              <option value="">All time</option>
-            </select>
-          </label>
-          <label>
-            <span class="sr-only">Account</span>
-            <select id="account-select" class="control"></select>
-          </label>
-          <label>
-            <span class="sr-only">Category</span>
-            <select id="category-select" class="control" disabled>
-              <option value="">All categories</option>
-            </select>
-          </label>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f0f0f0" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1d1e20" />
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='assets/style/style.css') }}" />
+  <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='assets/icons/favicon.ico') }}" />
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='assets/icons/icon-192x192.png') }}" />
+  <title>AP | Splitwired</title>
+</head>
+
+<body>
+  {% if current_user.is_authenticated %}
+  <header>
+    <div>
+      <form action="{{ url_for('logout') }}" method="post">
+        <button type="submit" class="button ghost sm">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round" aria-hidden="true">
+            <path d="m16 17 5-5-5-5" />
+            <path d="M21 12H9" />
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+          </svg>
+          Sign out
+        </button>
+      </form>
+    </div>
+  </header>
+  <main>
+    <div class="page">
+      <header class="page-header">
+        <div>
+          <h1>Expenses</h1>
+          <p id="expense-count" class="muted" aria-live="polite"></p>
         </div>
+        <button type="button" id="export-btn" class="button solid">
+          <svg id="export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 15V3" />
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <path d="m7 10 5 5 5-5" />
+          </svg>
+          <svg id="export-spinner" class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+          </svg>
+          Export CSV
+        </button>
+      </header>
 
-        <p id="status-error" class="alert" role="alert" hidden>
-          <span id="status-text"></span>
-          <button type="button" id="retry-btn">Retry</button>
-        </p>
-
-        <div id="results" class="results">
-          <section id="summary" class="stats" aria-label="Summary" hidden>
-            <div>
-              <span class="label">Total</span>
-              <p id="summary-total"></p>
-            </div>
-            <div>
-              <span class="label">Daily average</span>
-              <p id="summary-average"></p>
-            </div>
-            <div>
-              <span class="label">Average expense</span>
-              <p id="summary-ticket"></p>
-            </div>
-          </section>
-
-          <div id="charts" class="charts" hidden>
-            <section class="wide">
-              <h2>Spending over time</h2>
-              <div id="trend-chart"></div>
-            </section>
-            <section id="category-card" class="wide">
-              <h2>Spending by category</h2>
-              <div class="category-split">
-                <div class="donut" aria-hidden="true">
-                  <svg viewBox="0 0 100 100"><g id="donut-slices"></g></svg>
-                  <div>
-                    <p id="donut-value"></p>
-                    <span id="donut-label" class="muted"></span>
-                    <span id="donut-share" class="muted"></span>
-                  </div>
-                </div>
-                <ul id="spending-bars" class="bars" aria-label="Spending by category"></ul>
-              </div>
-            </section>
-            <section id="count-card">
-              <h2>Expenses by category</h2>
-              <ul id="count-bars" class="bars" aria-label="Expenses by category"></ul>
-            </section>
-            <section>
-              <h2>Spending by weekday</h2>
-              <div id="weekday-chart"></div>
-            </section>
-          </div>
-
-          <section>
-            <h2>Transactions</h2>
-            <ul id="expense-list" class="rows" aria-label="Transactions, newest first" hidden></ul>
-
-            <div id="status-empty" class="empty" hidden>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
-                <path d="M14 2v5a1 1 0 0 0 1 1h5" />
-                <path d="M10 9H8" />
-                <path d="M16 13H8" />
-                <path d="M16 17H8" />
-              </svg>
-              <p>No expenses match your filters.</p>
-            </div>
-
-            <div id="load-more" class="more" hidden>
-              <button type="button" class="button outline">Load more</button>
-            </div>
-          </section>
-        </div>
-
-        <section>
-          <h2>Downloads</h2>
-          <p id="downloads-loading" class="muted">Loading downloads…</p>
-          <ul id="downloads-list" class="rows" hidden></ul>
-          <p id="downloads-empty" class="muted" hidden>No downloads yet.</p>
-        </section>
-      </div>
-    </main>
-    <div id="toasts" class="toasts" aria-live="polite"></div>
-
-    <template id="expense-row">
-      <li>
-        <div class="row">
-          <div>
-            <p class="row-title"></p>
-            <p class="row-meta"></p>
-          </div>
-          <div>
-            <span class="badge" hidden></span>
-            <span class="amount"></span>
-          </div>
-        </div>
-      </li>
-    </template>
-
-    <template id="skeleton-row">
-      <li>
-        <div class="row pulse" aria-hidden="true">
-          <div>
-            <p class="row-title"><span class="skeleton-text">An expense description</span></p>
-            <p class="row-meta"><span class="skeleton-text">01 January 2026 · Category · Account</span></p>
-          </div>
-          <div>
-            <span class="badge skeleton"></span>
-          </div>
-        </div>
-      </li>
-    </template>
-
-    <template id="bar-row">
-      <li>
-        <span class="bar-name"><span class="swatch" hidden></span><span></span></span>
-        <div class="bar"></div>
-        <span class="bar-value"></span>
-      </li>
-    </template>
-
-    <template id="column-chart">
-      <div class="columns">
-        <div class="columns-plot">
-          <div class="gridline"><span></span></div>
-          <div class="gridline"><span></span></div>
-          <div class="gridline"><span></span></div>
-          <ol></ol>
-          <div class="tooltip" aria-hidden="true" hidden><strong></strong><span></span></div>
-        </div>
-        <ol class="columns-x" aria-hidden="true"></ol>
-      </div>
-    </template>
-
-    <template id="toast">
-      <div class="toast">
-        <svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" />
-          <line x1="12" x2="12" y1="8" y2="12" />
-          <line x1="12" x2="12.01" y1="16" y2="16" />
-        </svg>
-        <p></p>
-        <button type="button" aria-label="Dismiss">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <div class="filters">
+        <label class="search">
+          <span class="sr-only">Search expenses</span>
+          <input id="search-input" class="control" type="search" placeholder="Search expenses" autocomplete="off"
+            spellcheck="false" enterkeyhint="search" />
+        </label>
+        <label>
+          <span class="sr-only">Month</span>
+          <select id="month-select" class="control">
+            <option value="">All months</option>
+            <option value="1">January</option>
+            <option value="2">February</option>
+            <option value="3">March</option>
+            <option value="4">April</option>
+            <option value="5">May</option>
+            <option value="6">June</option>
+            <option value="7">July</option>
+            <option value="8">August</option>
+            <option value="9">September</option>
+            <option value="10">October</option>
+            <option value="11">November</option>
+            <option value="12">December</option>
+          </select>
+        </label>
+        <label>
+          <span class="sr-only">Year</span>
+          <select id="year-select" class="control">
+            <option value="">All time</option>
+          </select>
+        </label>
+        <label>
+          <span class="sr-only">Account</span>
+          <select id="account-select" class="control"></select>
+        </label>
+        <label>
+          <span class="sr-only">Category</span>
+          <select id="category-select" class="control" disabled>
+            <option value="">All categories</option>
+          </select>
+        </label>
+        <label>
+          <span class="sr-only">Compare with</span>
+          <select id="compare-select" class="control" disabled>
+            <option value="none">No comparison</option>
+          </select>
+        </label>
+        <button type="button" id="reset-btn" class="button ghost" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round" aria-hidden="true">
             <path d="M18 6 6 18" />
             <path d="m6 6 12 12" />
           </svg>
+          Clear filters
         </button>
       </div>
-    </template>
 
-    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
-    <script>
-      if ("serviceWorker" in navigator) {
-        navigator.serviceWorker.register("../sw.js");
-      }
-    </script>
-    {% else %}
-    <main>
-      <div class="login">
+      <p id="status-error" class="alert" role="alert" hidden>
+        <span id="status-text"></span>
+        <button type="button" id="retry-btn">Retry</button>
+      </p>
+
+      <div id="results" class="results">
+        <section id="summary" class="stats" aria-label="Summary" hidden>
+          <div>
+            <span class="label">Total</span>
+            <p id="summary-total"></p>
+            <span id="summary-total-delta" class="muted delta" hidden></span>
+          </div>
+          <div>
+            <span class="label">Daily average</span>
+            <p id="summary-average"></p>
+            <span id="summary-average-delta" class="muted delta" hidden></span>
+          </div>
+          <div>
+            <span class="label">Average expense</span>
+            <p id="summary-ticket"></p>
+            <span id="summary-ticket-delta" class="muted delta" hidden></span>
+          </div>
+        </section>
+
+        <div id="charts" class="charts" hidden>
+          <section class="wide">
+            <h2>Spending over time</h2>
+            <div id="trend-chart"></div>
+          </section>
+          <section id="pace-card" class="wide">
+            <h2>Cumulative spending</h2>
+            <ul class="legend">
+              <li><span class="key" aria-hidden="true"></span><span id="pace-current"></span></li>
+              <li><span class="key reference" aria-hidden="true"></span><span id="pace-reference"></span></li>
+            </ul>
+            <div id="pace-chart"></div>
+          </section>
+          <section id="change-card" class="wide">
+            <h2>Change by category <span id="change-caption" class="muted"></span></h2>
+            <ul id="change-bars" class="bars diverging" aria-label="Change by category"></ul>
+          </section>
+          <section id="category-card" class="wide">
+            <h2>Spending by category</h2>
+            <div class="category-split">
+              <div class="donut" aria-hidden="true">
+                <svg viewBox="0 0 100 100">
+                  <g id="donut-slices"></g>
+                </svg>
+                <div>
+                  <p id="donut-value"></p>
+                  <span id="donut-label" class="muted"></span>
+                  <span id="donut-share" class="muted"></span>
+                </div>
+              </div>
+              <ul id="spending-bars" class="bars" aria-label="Spending by category"></ul>
+            </div>
+          </section>
+          <section id="count-card">
+            <h2>Expenses by category</h2>
+            <ul id="count-bars" class="bars" aria-label="Expenses by category"></ul>
+          </section>
+          <section>
+            <h2>Spending by weekday</h2>
+            <div id="weekday-chart"></div>
+          </section>
+        </div>
+
         <section>
-          <h1>Sign in</h1>
-          <form action="{{ url_for('login') }}" method="post" novalidate>
-            <label>
-              <span class="label">Username</span>
-              <input
-                class="control"
-                type="text"
-                name="username"
-                value="{{ username or '' }}"
-                autocapitalize="none"
-                spellcheck="false"
-                autocomplete="username"
-                required
-                autofocus
-                {% if login_error %}aria-invalid="true" aria-describedby="login-error"{% endif %}
-              />
-            </label>
-            <label>
-              <span class="label">Password</span>
-              <input
-                class="control"
-                type="password"
-                name="password"
-                autocomplete="current-password"
-                required
-                {% if login_error %}aria-invalid="true" aria-describedby="login-error"{% endif %}
-              />
-            </label>
-            {% if login_error %}
-            <p id="login-error" role="alert">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" x2="12" y1="8" y2="12" />
-                <line x1="12" x2="12.01" y1="16" y2="16" />
-              </svg>
-              {{ login_error }}
-            </p>
-            {% endif %}
-            <button type="submit" class="button solid">
-              <svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-              </svg>
-              Sign in
-            </button>
-          </form>
+          <h2><span id="list-title">Transactions</span> <span id="list-caption" class="muted"></span></h2>
+          <ul id="expense-list" class="rows" aria-label="Transactions, newest first" hidden></ul>
+
+          <div id="status-empty" class="empty" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round" aria-hidden="true">
+              <path
+                d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+              <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+              <path d="M10 9H8" />
+              <path d="M16 13H8" />
+              <path d="M16 17H8" />
+            </svg>
+            <p>No expenses match your filters.</p>
+          </div>
+
+          <div id="load-more" class="more" hidden>
+            <button type="button" class="button outline">Load more</button>
+          </div>
+        </section>
+
+        <section id="other-results" hidden>
+          <h2>Outside your filters <span id="other-caption" class="muted" role="status"></span></h2>
+          <p id="other-error" class="alert" role="alert" hidden>
+            <span></span>
+            <button type="button">Retry</button>
+          </p>
+          <ul id="other-list" class="rows" aria-label="Matches outside your filters, newest first" hidden></ul>
+          <div id="other-more" class="more" hidden>
+            <button type="button" class="button outline">Load more</button>
+          </div>
         </section>
       </div>
-    </main>
-    <script>
-      (() => {
-        const form = document.querySelector(".login form");
-        const button = form.querySelector("button");
-        const inputs = [...form.querySelectorAll("input")];
-        const filled = (input) => input.value || input.matches(":-webkit-autofill");
-        const sync = () => {
-          button.disabled = !inputs.every(filled);
-        };
-        form.addEventListener("animationstart", sync);
-        form.addEventListener("input", () => {
-          document.getElementById("login-error")?.remove();
-          inputs.forEach((input) => {
-            input.removeAttribute("aria-invalid");
-            input.removeAttribute("aria-describedby");
-          });
-          sync();
-        });
-        form.addEventListener("submit", () => {
-          button.setAttribute("aria-busy", "true");
-          button.querySelector("svg").hidden = false;
-          setTimeout(() => {
-            button.disabled = true;
-          });
+
+      <section>
+        <h2>Downloads</h2>
+        <p id="downloads-loading" class="muted">Loading downloads…</p>
+        <ul id="downloads-list" class="rows" hidden></ul>
+        <p id="downloads-empty" class="muted" hidden>No downloads yet.</p>
+      </section>
+    </div>
+  </main>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <template id="expense-row">
+    <li>
+      <div class="row">
+        <div>
+          <p class="row-title"></p>
+          <p class="row-meta"></p>
+        </div>
+        <div>
+          <span class="badge" hidden></span>
+          <span class="amount"></span>
+        </div>
+      </div>
+    </li>
+  </template>
+
+  <template id="skeleton-row">
+    <li>
+      <div class="row pulse" aria-hidden="true">
+        <div>
+          <p class="row-title"><span class="skeleton-text">An expense description</span></p>
+          <p class="row-meta"><span class="skeleton-text">01 January 2026 · Category · Account</span></p>
+        </div>
+        <div>
+          <span class="badge skeleton"></span>
+        </div>
+      </div>
+    </li>
+  </template>
+
+  <template id="bar-row">
+    <li>
+      <span class="bar-name"><span class="swatch" hidden></span><button type="button"></button></span>
+      <div class="bar"></div>
+      <span class="bar-value"></span>
+    </li>
+  </template>
+
+  <template id="column-chart">
+    <div class="columns">
+      <div class="columns-plot">
+        <div class="gridline"><span></span></div>
+        <div class="gridline"><span></span></div>
+        <div class="gridline"><span></span></div>
+        <ol></ol>
+        <div class="tooltip" aria-hidden="true" hidden><strong></strong><span></span></div>
+      </div>
+      <ol class="columns-x" aria-hidden="true"></ol>
+    </div>
+  </template>
+
+  <template id="line-chart">
+    <div class="columns lines">
+      <div class="columns-plot">
+        <div class="gridline"><span></span></div>
+        <div class="gridline"><span></span></div>
+        <div class="gridline"><span></span></div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <polyline class="reference" />
+          <polyline />
+        </svg>
+        <span class="marker"></span>
+        <span class="crosshair" hidden></span>
+        <ol></ol>
+        <div class="tooltip" aria-hidden="true" hidden>
+          <p><span class="key"></span><strong></strong><span></span></p>
+          <p><span class="key reference"></span><strong></strong><span></span></p>
+        </div>
+      </div>
+      <ol class="columns-x" aria-hidden="true"></ol>
+    </div>
+  </template>
+
+  <template id="toast">
+    <div class="toast">
+      <svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" />
+        <line x1="12" x2="12" y1="8" y2="12" />
+        <line x1="12" x2="12.01" y1="16" y2="16" />
+      </svg>
+      <p></p>
+      <button type="button" aria-label="Dismiss">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 6 6 18" />
+          <path d="m6 6 12 12" />
+        </svg>
+      </button>
+    </div>
+  </template>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("../sw.js");
+    }
+  </script>
+  {% else %}
+  <main>
+    <div class="login">
+      <section>
+        <h1>Sign in</h1>
+        <form action="{{ url_for('login') }}" method="post" novalidate>
+          <label>
+            <span class="label">Username</span>
+            <input class="control" type="text" name="username" value="{{ username or '' }}" autocapitalize="none"
+              spellcheck="false" autocomplete="username" required autofocus {% if login_error %}aria-invalid="true"
+              aria-describedby="login-error" {% endif %} />
+          </label>
+          <label>
+            <span class="label">Password</span>
+            <input class="control" type="password" name="password" autocomplete="current-password" required {% if
+              login_error %}aria-invalid="true" aria-describedby="login-error" {% endif %} />
+          </label>
+          {% if login_error %}
+          <p id="login-error" role="alert">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" x2="12" y1="8" y2="12" />
+              <line x1="12" x2="12.01" y1="16" y2="16" />
+            </svg>
+            {{ login_error }}
+          </p>
+          {% endif %}
+          <button type="submit" class="button solid">
+            <svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+            </svg>
+            Sign in
+          </button>
+        </form>
+      </section>
+    </div>
+  </main>
+  <script>
+    (() => {
+      const form = document.querySelector(".login form");
+      const button = form.querySelector("button");
+      const inputs = [...form.querySelectorAll("input")];
+      const filled = (input) => input.value || input.matches(":-webkit-autofill");
+      const sync = () => {
+        button.disabled = !inputs.every(filled);
+      };
+      form.addEventListener("animationstart", sync);
+      form.addEventListener("input", () => {
+        document.getElementById("login-error")?.remove();
+        inputs.forEach((input) => {
+          input.removeAttribute("aria-invalid");
+          input.removeAttribute("aria-describedby");
         });
         sync();
-      })();
-    </script>
-    {% endif %}
-  </body>
+      });
+      form.addEventListener("submit", () => {
+        button.setAttribute("aria-busy", "true");
+        button.querySelector("svg").hidden = false;
+        setTimeout(() => {
+          button.disabled = true;
+        });
+      });
+      sync();
+    })();
+  </script>
+  {% endif %}
+</body>
+
 </html>
