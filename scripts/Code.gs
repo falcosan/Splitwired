@@ -1,5 +1,7 @@
 const API_URL = "https://rest.budgetbakers.com/wallet/v1/api";
 const LOOKBACK_DAYS = 60;
+const MATCH_DAYS = 5;
+const BANK_LABEL = "Revolut";
 const PENDING_ALERT_HOURS = 120;
 const MAX_RETRY_WAIT_SECONDS = 30;
 const DONE_PREFIX = "done:";
@@ -113,31 +115,36 @@ function pairAccounts_(accounts, config) {
 
 function plan_({ pairs, bankRecords, state, ownAccounts, now, existing }) {
   const byBank = Object.fromEntries(pairs.map((pair) => [pair.bank.id, pair]));
-  const keyOf = (record) =>
-    sameDayKey_(
-      byBank[record.accountId].manual.id,
-      record.recordDate,
-      record.amount.value,
-    );
+  const markOf = (record) => state[DONE_PREFIX + record.id];
+  const claim = (records) =>
+    claim_(existing, records, (record) => byBank[record.accountId].manual.id);
+  const fresh = bankRecords.filter(
+    (record) =>
+      record.recordState !== "void" &&
+      Date.parse(record.recordDate) > byBank[record.accountId].cutover &&
+      !markOf(record) &&
+      !isExcluded_(record, ownAccounts),
+  );
+  const done = bankRecords.filter(markOf);
+  const linked = new Set(done.map((record) => markParts_(markOf(record)).id));
+  Object.values(existing)
+    .flat()
+    .forEach((entry) => {
+      if (linked.has(entry.id)) entry.claimed = true;
+    });
+  claim(done.filter((record) => !markParts_(markOf(record)).id));
+  const matched = claim(
+    fresh.filter((record) => record.recordState !== "uncleared"),
+  );
   const units = [];
   const waiting = [];
   const adopted = {};
+  const paired = [];
 
-  for (const record of bankRecords) {
-    const key = keyOf(record);
-    if (state[DONE_PREFIX + record.id] && existing[key]) existing[key] -= 1;
-  }
-  for (const record of bankRecords) {
+  for (const record of fresh) {
     const pair = byBank[record.accountId];
-    if (
-      record.recordState === "void" ||
-      Date.parse(record.recordDate) <= pair.cutover ||
-      state[DONE_PREFIX + record.id] ||
-      isExcluded_(record, ownAccounts)
-    )
-      continue;
     const value = record.amount.value;
-    const keys = { [DONE_PREFIX + record.id]: record.recordDate };
+    const mark = DONE_PREFIX + record.id;
     const summary = {
       date: record.recordDate,
       account: pair.manual.name,
@@ -152,10 +159,11 @@ function plan_({ pairs, bankRecords, state, ownAccounts, now, existing }) {
       });
       continue;
     }
-    const key = keyOf(record);
-    if (existing[key]) {
-      existing[key] -= 1;
-      Object.assign(adopted, keys);
+    const entry = matched.get(record);
+    if (entry) {
+      adopted[mark] = doneMark_(record.recordDate, entry.id);
+      if (!entry.copy)
+        paired.push({ ...summary, with: new Date(entry.time).toISOString() });
       continue;
     }
     const body = {
@@ -167,7 +175,7 @@ function plan_({ pairs, bankRecords, state, ownAccounts, now, existing }) {
       ...(record.category ? { categoryId: record.category.id } : {}),
     };
     units.push({
-      keys,
+      mark,
       body,
       summary: {
         ...summary,
@@ -175,7 +183,7 @@ function plan_({ pairs, bankRecords, state, ownAccounts, now, existing }) {
       },
     });
   }
-  return { units, waiting, adopted };
+  return { units, waiting, adopted, paired };
 }
 
 function isExcluded_(record, ownAccounts) {
@@ -189,29 +197,66 @@ function existingRecords_(records) {
   const existing = {};
   for (const record of records) {
     if (record.recordState === "void") continue;
-    const key = sameDayKey_(
-      record.accountId,
-      record.recordDate,
-      record.amount.value,
-    );
-    existing[key] = (existing[key] || 0) + 1;
+    const key = matchKey_(record.accountId, record.amount.value);
+    if (!existing[key]) existing[key] = [];
+    existing[key].push({
+      id: record.id,
+      time: Date.parse(record.recordDate),
+      copy: (record.labels || []).some((label) => label.name === BANK_LABEL),
+    });
   }
   return existing;
 }
 
-function sameDayKey_(accountId, date, value) {
-  return `${accountId}|${day_(date)}|${value}`;
+function claim_(existing, records, manualOf) {
+  const claimed = new Map();
+  records
+    .flatMap((record) =>
+      (existing[matchKey_(manualOf(record), record.amount.value)] || []).map(
+        (entry) => ({
+          record,
+          entry,
+          gap: Math.abs(entry.time - Date.parse(record.recordDate)),
+        }),
+      ),
+    )
+    .filter(
+      ({ entry, gap }) =>
+        !entry.claimed && gap <= (entry.copy ? 0 : MATCH_DAYS * DAY_MS),
+    )
+    .sort((a, b) => a.gap - b.gap)
+    .forEach(({ record, entry }) => {
+      if (claimed.has(record) || entry.claimed) return;
+      entry.claimed = true;
+      claimed.set(record, entry);
+    });
+  return claimed;
+}
+
+function matchKey_(accountId, value) {
+  return `${accountId}|${value}`;
+}
+
+function doneMark_(date, id) {
+  return `${date} ${id}`;
+}
+
+function markParts_(mark) {
+  const [date, id] = mark.split(" ");
+  return { date, id };
 }
 
 function execute_(wallet, props, units) {
   const failures = [];
+  if (!units.length) return failures;
+  const labelIds = [bankLabelId_(wallet)];
   for (let start = 0; start < units.length; start += 50) {
     const batch = units.slice(start, start + 50);
     const response = wallet.call(
       "post",
       "records",
       { returnData: "false" },
-      batch.map((unit) => unit.body),
+      batch.map((unit) => ({ ...unit.body, labelIds })),
     );
     const results = Object.fromEntries(
       response.results.map((result) => [result.inputIndex, result]),
@@ -219,7 +264,8 @@ function execute_(wallet, props, units) {
     const done = {};
     batch.forEach((unit, index) => {
       const result = results[index] || {};
-      if (result.success) Object.assign(done, unit.keys);
+      if (result.success)
+        done[unit.mark] = doneMark_(unit.body.recordDate, result.id);
       else
         failures.push({
           unit: unit.summary,
@@ -235,7 +281,9 @@ function prune_(props, state, since) {
   const cutoff = since.getTime() - 2 * DAY_MS;
   Object.keys(state)
     .filter(
-      (key) => key.startsWith(DONE_PREFIX) && Date.parse(state[key]) < cutoff,
+      (key) =>
+        key.startsWith(DONE_PREFIX) &&
+        Date.parse(markParts_(state[key]).date) < cutoff,
     )
     .forEach((key) => props.deleteProperty(key));
 }
@@ -249,6 +297,7 @@ function report_(plan, now, dryRun, failed) {
       .map((unit) => unit.summary)
       .filter((summary) => !rejected.has(summary)),
     alreadyInWallet: Object.keys(plan.adopted).length,
+    paired: plan.paired,
     waiting: plan.waiting,
     failed,
   };
@@ -258,12 +307,26 @@ function notify_(report) {
   const late = report.waiting.filter(
     (item) => item.hours >= PENDING_ALERT_HOURS,
   );
-  if (!late.length && !report.failed.length) return;
   const props = PropertiesService.getUserProperties();
   const today = day_(report.at);
-  if (props.getProperty(LAST_MAIL) === today) return;
+  const alert =
+    (late.length > 0 || report.failed.length > 0) &&
+    props.getProperty(LAST_MAIL) !== today;
+  if (!alert && !report.paired.length) return;
   const lines = [];
-  if (report.failed.length) {
+  if (report.paired.length) {
+    lines.push(
+      `Revolut movements not copied because they match one you entered by hand (same amount, up to ${MATCH_DAYS} days apart):`,
+      "",
+    );
+    report.paired.forEach((item) =>
+      lines.push(
+        `- ${day_(item.date)} ${item.account}: ${item.amount} € "${item.note}", your entry of ${day_(item.with)}`,
+      ),
+    );
+    lines.push("");
+  }
+  if (alert && report.failed.length) {
     lines.push(
       "Movements Wallet rejected while copying them (retried every hour):",
       "",
@@ -275,7 +338,7 @@ function notify_(report) {
     );
     lines.push("");
   }
-  if (late.length) {
+  if (alert && late.length) {
     lines.push(
       "Revolut movements still pending at the bank, copied once Revolut confirms them:",
       "",
@@ -291,7 +354,16 @@ function notify_(report) {
     "Wallet: check the Revolut sync",
     lines.join("\n"),
   );
-  props.setProperty(LAST_MAIL, today);
+  if (alert) props.setProperty(LAST_MAIL, today);
+}
+
+function bankLabelId_(wallet) {
+  const label = wallet
+    .list("labels", {})
+    .find((item) => item.name === BANK_LABEL);
+  return label
+    ? label.id
+    : wallet.call("post", "labels", null, { name: BANK_LABEL }).label.id;
 }
 
 function walletClient_(token) {
