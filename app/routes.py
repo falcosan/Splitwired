@@ -1,108 +1,93 @@
-import os
-from app import flask_app
-from .config import config as cf
-from .auth import Authentication
-from flask_cors import cross_origin
-from .utils import responser, set_files
-from .data import data_groups, data_expenses
-from .enums import enums_headers, enums_folders
-from flask_login import login_required, login_user, logout_user
 from flask import (
-    request,
-    url_for,
+    flash,
+    get_flashed_messages,
     redirect,
-    make_response,
     render_template,
-    send_from_directory,
+    request,
+    session,
+    url_for,
 )
 
-output_folder = enums_folders.get_folder_prop("output", "value")
-secret_download_key = enums_headers.get_header_prop("download_secret", "key")
-secret_download_value = enums_headers.get_header_prop("download_secret", "value")
+from app import flask_app
+
+from .auth import (
+    check_password,
+    forget_failed_logins,
+    login_blocked,
+    login_required,
+    record_failed_login,
+    sign_in,
+    signed_in_user,
+)
+from .data import WalletError, data_accounts, data_categories, data_expenses
+from .utils import TIMEZONE
 
 
 @flask_app.route("/")
-@cross_origin()
 def index():
-    return render_template("index.html", environment=cf.environment)
+    flashed = dict(get_flashed_messages(with_categories=True))
+    return render_template(
+        "index.jinja",
+        signed_in=signed_in_user() is not None,
+        login_error=flashed.get("error"),
+        username=flashed.get("username"),
+        time_zone=TIMEZONE.key,
+    )
 
 
 @flask_app.route("/login", methods=["POST"])
-@cross_origin()
 def login():
     username = request.form.get("username")
     password = request.form.get("password")
-    if Authentication.check(username, password):
-        user = Authentication(username)
-        login_user(user)
+    if not login_blocked(username) and check_password(username, password):
+        forget_failed_logins(username)
+        sign_in(username)
+        return redirect(url_for("index"))
+    record_failed_login(username)
+    flash("Invalid credentials", "error")
+    flash(username or "", "username")
     return redirect(url_for("index"))
 
 
 @flask_app.route("/logout", methods=["POST"])
-@cross_origin()
 @login_required
 def logout():
-    logout_user()
-    response = make_response("", 204)
-    response.headers["Refresh"] = "0; url=/"
-    return response
+    session.clear()
+    return redirect(url_for("index"))
 
 
-@flask_app.route("/sw.js")
-@cross_origin()
+@flask_app.errorhandler(WalletError)
+def wallet_error(error):
+    return {"error": str(error)}, error.status
+
+
+@flask_app.route("/accounts", methods=["GET"])
 @login_required
-def sw():
-    return flask_app.send_static_file("sw.js")
+def accounts():
+    return data_accounts()
 
 
-@flask_app.route("/groups", methods=["GET"])
-@cross_origin()
+@flask_app.route("/categories", methods=["GET"])
 @login_required
-def groups():
-    return data_groups()
+def categories():
+    return data_categories()
 
 
 @flask_app.route("/expenses", methods=["POST"])
-@cross_origin()
 @login_required
 def expenses():
     parameter = request.get_json()
-    csv = parameter.get("csv", False)
+    if not isinstance(parameter, dict):
+        return {"error": "Request body must be a JSON object"}, 400
+    csv = parameter.get("csv") is True
     year = parameter.get("year", None)
     month = parameter.get("month", None)
-    group = parameter.get("group", None)
-    chart = parameter.get("chart", False)
+    account = parameter.get("account", None)
     category = parameter.get("category", None)
-    personal = parameter.get("personal", False)
     return data_expenses(
         csv=csv,
         year=year,
-        chart=chart,
-        group=group,
         month=month,
+        account=account,
         category=category,
-        personal=personal,
     )
-
-
-@flask_app.route("/download")
-@cross_origin()
-@login_required
-def download():
-    path = os.path.join(os.getcwd(), output_folder)
-    os.makedirs(path, exist_ok=True)
-    files = [f for f in set_files(os.listdir(output_folder)) if f["extension"] == "csv"]
-    response = render_template("templates/download.html", files=files)
-    return responser(
-        request=request,
-        response=response,
-        header=secret_download_key,
-        secret=secret_download_value,
-    )
-
-
-@flask_app.route("/download/<filename>")
-@cross_origin()
-@login_required
-def download_file(filename):
-    return send_from_directory(f"../{output_folder}", filename)

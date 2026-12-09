@@ -1,43 +1,70 @@
-from app import flask_app
-from .utils import serializer
-from .enums import enums_users
-from flask import redirect, url_for
-from flask_login import UserMixin, LoginManager
+from functools import wraps
+from hmac import compare_digest, digest
+from threading import Lock
+from time import monotonic
 
-login_manager = LoginManager()
-login_manager.init_app(flask_app)
+from flask import current_app, redirect, session, url_for
 
+from .enums import USERS
 
-class Authentication(UserMixin):
-    authentications = {
-        v["username"]: {**v} for _, v in serializer(enums_users, to_json=True).items()
-    }
+LOGIN_ATTEMPTS = 5
+LOGIN_WINDOW_SECONDS = 15 * 60
 
-    def __init__(self, username):
-        self.id = username
-        self.token = self.authentications[username]["id"]
-        self.password = self.authentications[username]["password"]
-        self.filepath = self.authentications[username]["filepath"]
-
-    @classmethod
-    def contain(self, username):
-        return username not in self.authentications
-
-    @classmethod
-    def check(self, username, password):
-        return (
-            username in self.authentications
-            and self.authentications[username]["password"] == password
-        )
+failed_logins: dict[str, tuple[int, float]] = {}
+failed_logins_lock = Lock()
 
 
-@login_manager.user_loader
-def user_loader(username):
-    if Authentication.contain(username):
+def check_password(username, password):
+    user = USERS.get(username)
+    return user is not None and compare_digest(
+        user["password"].encode(), (password or "").encode()
+    )
+
+
+def session_key(user):
+    secret = current_app.secret_key.encode()
+    return digest(secret, user["password"].encode(), "sha256").hex()
+
+
+def sign_in(username):
+    session.clear()
+    session["user"] = username
+    session["key"] = session_key(USERS[username])
+
+
+def signed_in_user():
+    user = USERS.get(session.get("user"))
+    if user and compare_digest(session.get("key", ""), session_key(user)):
+        return user
+    return None
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped(**kwargs):
+        if signed_in_user() is None:
+            return redirect(url_for("index"))
+        return view(**kwargs)
+
+    return wrapped
+
+
+def login_blocked(username: str):
+    count, start = failed_logins.get(username, (0, 0.0))
+    return count >= LOGIN_ATTEMPTS and monotonic() - start < LOGIN_WINDOW_SECONDS
+
+
+def record_failed_login(username: str):
+    if username not in USERS:
         return
-    return Authentication(username)
+    now = monotonic()
+    with failed_logins_lock:
+        count, start = failed_logins.get(username, (0, now))
+        if now - start >= LOGIN_WINDOW_SECONDS:
+            count, start = 0, now
+        failed_logins[username] = (count + 1, start)
 
 
-@login_manager.unauthorized_handler
-def unauthorized():
-    return redirect(url_for("login"))
+def forget_failed_logins(username: str):
+    with failed_logins_lock:
+        failed_logins.pop(username, None)
