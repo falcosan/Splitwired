@@ -190,6 +190,7 @@ main {
   font-weight: 500;
   white-space: nowrap;
   transition: var(--transition-colors);
+  -webkit-user-select: none;
   user-select: none;
 
   & svg {
@@ -314,6 +315,7 @@ main {
   border-radius: var(--radius-sm);
   background-color: color-mix(in oklab, var(--color-text) 10%, transparent);
   color: transparent;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -567,6 +569,8 @@ main {
 .charts {
   display: grid;
   gap: 0.75rem;
+  -webkit-user-select: none;
+  user-select: none;
 
   @media (width >=64rem) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -627,6 +631,7 @@ main {
 .columns-plot {
   position: relative;
   height: 10rem;
+  touch-action: pan-y pinch-zoom;
 
   &>ol {
     position: absolute;
@@ -657,14 +662,8 @@ main {
     transition: var(--transition-colors);
   }
 
-  & :focus-visible>span {
+  & .active span {
     background-color: var(--color-accent-hover);
-  }
-
-  @media (hover: hover) {
-    & li:hover span {
-      background-color: var(--color-accent-hover);
-    }
   }
 }
 

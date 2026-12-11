@@ -729,12 +729,43 @@
     return max;
   }
 
-  function hoverable(item, show, hide) {
-    item.tabIndex = 0;
-    item.addEventListener("pointerenter", show);
-    item.addEventListener("focus", show);
-    item.addEventListener("pointerleave", hide);
-    item.addEventListener("blur", hide);
+  function scrubbable(columns, shows, hide) {
+    let shown = null;
+    const reveal = (item, hint = "") => {
+      if (item === shown && !hint) return;
+      shown?.classList.remove("active");
+      shown = item;
+      if (!shows.has(item)) return hide();
+      item.classList.add("active");
+      shows.get(item)(hint);
+    };
+    const track = (event) => {
+      const { left, width } = columns.getBoundingClientRect();
+      const last = columns.children.length - 1;
+      const index = Math.floor(((event.clientX - left) / width) * (last + 1));
+      reveal(columns.children[Math.min(Math.max(index, 0), last)]);
+    };
+    const dismiss = (event) => {
+      if (columns.contains(event.target)) return;
+      reveal(null);
+      document.removeEventListener("pointerdown", dismiss);
+    };
+    columns.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "touch") {
+        document.addEventListener("pointerdown", dismiss);
+      }
+      track(event);
+    });
+    columns.addEventListener("pointermove", track);
+    columns.addEventListener("pointercancel", () => reveal(null));
+    columns.addEventListener("pointerleave", (event) => {
+      if (event.pointerType !== "touch") reveal(null);
+    });
+    columns.addEventListener("focusin", (event) =>
+      reveal(event.target.closest("li")),
+    );
+    columns.addEventListener("focusout", () => reveal(null));
+    return reveal;
   }
 
   function placeTooltip(tooltip, plot, center, height) {
@@ -757,11 +788,13 @@
     const tooltip = plot.querySelector(".tooltip");
     const [value, caption] = tooltip.children;
     const columns = plot.querySelector("ol");
+    const shows = new Map();
+    let touched = false;
+    let peeked = null;
     const hide = () => {
       tooltip.hidden = true;
     };
-    let touched = false;
-    let peeked = null;
+    const reveal = scrubbable(columns, shows, hide);
     columns.setAttribute("aria-label", label);
     columns.replaceChildren(
       ...buckets.map((bucket) => {
@@ -781,7 +814,8 @@
           fmtMoney(bucket.total) + ", " + detail,
         );
         target.append(bar);
-        const show = (event, hint = "") => {
+        const show = (hint) => {
+          peeked = hint ? bucket : null;
           value.textContent = fmtMoney(bucket.total);
           caption.textContent = detail + hint;
           placeTooltip(
@@ -796,25 +830,16 @@
           target.addEventListener("pointerdown", (event) => {
             touched = event.pointerType === "touch";
           });
-          target.addEventListener("click", (event) => {
+          target.addEventListener("click", () => {
             const peek = touched && peeked !== bucket;
             touched = false;
-            peeked = bucket;
             if (!peek) return bucket.open();
-            show(event, " · Tap again to open");
-            document.addEventListener(
-              "pointerdown",
-              (next) => {
-                if (target.contains(next.target)) return;
-                hide();
-                peeked = null;
-              },
-              { once: true },
-            );
+            reveal(item, " · Tap again to open");
           });
           item.append(target);
         }
-        hoverable(target, show, hide);
+        target.tabIndex = 0;
+        shows.set(item, show);
         return item;
       }),
     );
@@ -913,6 +938,7 @@
     const plot = chart.querySelector(".columns-plot");
     const tooltip = plot.querySelector(".tooltip");
     const crosshair = plot.querySelector(".crosshair");
+    const shows = new Map();
     const hide = () => {
       tooltip.hidden = true;
       crosshair.hidden = true;
@@ -949,10 +975,12 @@
             height(Math.max(...points.map(({ value }) => value))),
           );
         };
-        hoverable(item, show, hide);
+        item.tabIndex = 0;
+        shows.set(item, show);
         return item;
       }),
     );
+    scrubbable(columns, shows, hide);
     $("pace-chart").replaceChildren(chart);
   }
 
